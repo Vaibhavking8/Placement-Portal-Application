@@ -1,0 +1,637 @@
+openapi: 3.0.3
+info:
+  title: Placement Portal API
+  description: REST API for the college placement management system.
+  version: 1.0.0
+
+servers:
+  - url: http://localhost:5000
+    description: Local development server
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email }
+        password: { type: string }
+
+    LoginResponse:
+      type: object
+      properties:
+        token: { type: string }
+        role: { type: string, enum: [admin, company, student] }
+        id: { type: integer }
+
+    StudentRegisterRequest:
+      type: object
+      required: [email, password, name]
+      properties:
+        email: { type: string, format: email }
+        password: { type: string }
+        name: { type: string }
+        roll_number: { type: string }
+        course: { type: string }
+        cgpa: { type: number }
+        phone: { type: string }
+
+    CompanyRegisterRequest:
+      type: object
+      required: [email, password, company_name]
+      properties:
+        email: { type: string, format: email }
+        password: { type: string }
+        company_name: { type: string }
+        hr_contact: { type: string }
+        website: { type: string }
+
+    AdminDashboard:
+      type: object
+      properties:
+        total_students: { type: integer }
+        total_companies: { type: integer }
+        total_drives: { type: integer }
+        pending_companies: { type: integer }
+        pending_drives: { type: integer }
+        total_applications: { type: integer }
+
+    Company:
+      type: object
+      properties:
+        id: { type: integer }
+        company_name: { type: string }
+        email: { type: string }
+        hr_contact: { type: string }
+        website: { type: string }
+        approval_status: { type: string, enum: [pending, approved, rejected, blacklisted] }
+        is_active: { type: boolean }
+
+    Student:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        email: { type: string }
+        roll_number: { type: string }
+        course: { type: string }
+        cgpa: { type: number }
+        is_blacklisted: { type: boolean }
+        is_active: { type: boolean }
+
+    Drive:
+      type: object
+      properties:
+        id: { type: integer }
+        job_title: { type: string }
+        company_name: { type: string }
+        job_description: { type: string }
+        eligibility_criteria: { type: string }
+        application_deadline: { type: string, format: date }
+        status: { type: string, enum: [pending, approved, closed] }
+        has_applied: { type: boolean }
+
+    Application:
+      type: object
+      properties:
+        id: { type: integer }
+        student_name: { type: string }
+        student_email: { type: string }
+        roll_number: { type: string }
+        cgpa: { type: number }
+        course: { type: string }
+        application_date: { type: string, format: date-time }
+        status: { type: string, enum: [applied, shortlisted, selected, rejected] }
+        remarks: { type: string }
+
+    Error:
+      type: object
+      properties:
+        error: { type: string }
+
+    Message:
+      type: object
+      properties:
+        message: { type: string }
+
+security:
+  - bearerAuth: []
+
+paths:
+  # ── Auth ──────────────────────────────────────────────────────────────────
+  /api/login:
+    post:
+      tags: [Auth]
+      summary: Authenticate user
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LoginRequest' }
+      responses:
+        '200':
+          description: JWT token
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LoginResponse' }
+        '401':
+          description: Invalid credentials
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /api/register/student:
+    post:
+      tags: [Auth]
+      summary: Register a new student
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StudentRegisterRequest' }
+      responses:
+        '201':
+          description: Registered successfully
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Message' }
+        '400':
+          description: Email already exists
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /api/register/company:
+    post:
+      tags: [Auth]
+      summary: Register a new company (pending approval)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CompanyRegisterRequest' }
+      responses:
+        '201':
+          description: Registered, awaiting admin approval
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Message' }
+
+  # ── Admin ─────────────────────────────────────────────────────────────────
+  /api/admin/dashboard:
+    get:
+      tags: [Admin]
+      summary: Get dashboard statistics (cached 2 min)
+      responses:
+        '200':
+          description: Stats
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminDashboard' }
+
+  /api/admin/companies:
+    get:
+      tags: [Admin]
+      summary: List companies with optional search (cached 1 min)
+      parameters:
+        - name: search
+          in: query
+          schema: { type: string }
+      responses:
+        '200':
+          description: List of companies
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Company' }
+
+  /api/admin/students:
+    get:
+      tags: [Admin]
+      summary: List students with optional search (cached 1 min)
+      parameters:
+        - name: search
+          in: query
+          schema: { type: string }
+      responses:
+        '200':
+          description: List of students
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Student' }
+
+  /api/admin/drives:
+    get:
+      tags: [Admin]
+      summary: List all placement drives
+      responses:
+        '200':
+          description: List of drives
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Drive' }
+
+  /api/admin/company/{id}/approve:
+    post:
+      tags: [Admin]
+      summary: Approve a company registration
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Approved
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Message' }
+
+  /api/admin/company/{id}/reject:
+    post:
+      tags: [Admin]
+      summary: Reject a company registration
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Rejected
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Message' }
+
+  /api/admin/company/{id}/blacklist:
+    post:
+      tags: [Admin]
+      summary: Blacklist a company
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Blacklisted
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Message' }
+
+  /api/admin/student/{id}/blacklist:
+    post:
+      tags: [Admin]
+      summary: Blacklist a student
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Blacklisted
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Message' }
+
+  /api/admin/drive/{id}/approve:
+    post:
+      tags: [Admin]
+      summary: Approve a placement drive
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Approved
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Message' }
+
+  /api/admin/drive/{id}/reject:
+    post:
+      tags: [Admin]
+      summary: Reject a placement drive
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Rejected
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Message' }
+
+  /api/admin/trigger-reminders:
+    post:
+      tags: [Admin]
+      summary: Manually trigger daily reminders task
+      responses:
+        '200':
+          description: Task triggered
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Message' }
+
+  /api/admin/trigger-report:
+    post:
+      tags: [Admin]
+      summary: Manually trigger monthly report generation
+      responses:
+        '200':
+          description: Task triggered
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Message' }
+
+  # ── Company ───────────────────────────────────────────────────────────────
+  /api/company/dashboard:
+    get:
+      tags: [Company]
+      summary: Company dashboard with drives and applicant counts
+      responses:
+        '200':
+          description: Dashboard data
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  company_name: { type: string }
+                  approval_status: { type: string }
+                  total_drives: { type: integer }
+                  drives:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: integer }
+                        job_title: { type: string }
+                        status: { type: string }
+                        applications_count: { type: integer }
+
+  /api/company/profile:
+    get:
+      tags: [Company]
+      summary: Get company profile
+      responses:
+        '200':
+          description: Company profile
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Company' }
+
+  /api/company/drives:
+    post:
+      tags: [Company]
+      summary: Create a new placement drive
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [job_title]
+              properties:
+                job_title: { type: string }
+                job_description: { type: string }
+                eligibility_criteria: { type: string }
+                application_deadline: { type: string, format: date }
+      responses:
+        '201':
+          description: Drive created, awaiting approval
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Message' }
+
+  /api/company/drive/{id}/applications:
+    get:
+      tags: [Company]
+      summary: Get all applications for a drive
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: List of applications
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Application' }
+
+  /api/company/application/{id}/status:
+    put:
+      tags: [Company]
+      summary: Update application status (shortlist/select/reject)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [applied, shortlisted, selected, rejected] }
+                remarks: { type: string }
+      responses:
+        '200':
+          description: Status updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Message' }
+
+  # ── Student ───────────────────────────────────────────────────────────────
+  /api/student/dashboard:
+    get:
+      tags: [Student]
+      summary: Student dashboard with application history
+      responses:
+        '200':
+          description: Dashboard data
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  name: { type: string }
+                  total_applications: { type: integer }
+                  applications:
+                    type: array
+                    items:
+                      type: object
+
+  /api/student/profile:
+    get:
+      tags: [Student]
+      summary: Get student profile
+      responses:
+        '200':
+          description: Student profile
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Student' }
+    put:
+      tags: [Student]
+      summary: Update student profile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string }
+                roll_number: { type: string }
+                course: { type: string }
+                cgpa: { type: number }
+                phone: { type: string }
+      responses:
+        '200':
+          description: Profile updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Message' }
+
+  /api/student/profile/resume:
+    post:
+      tags: [Student]
+      summary: Upload resume (PDF/DOC/DOCX)
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                resume:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          description: Resume uploaded
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Message' }
+
+  /api/student/drives:
+    get:
+      tags: [Student]
+      summary: List approved placement drives (cached 5 min)
+      parameters:
+        - name: search
+          in: query
+          schema: { type: string }
+      responses:
+        '200':
+          description: List of drives
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Drive' }
+
+  /api/student/apply/{drive_id}:
+    post:
+      tags: [Student]
+      summary: Apply to a placement drive
+      parameters:
+        - name: drive_id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '201':
+          description: Application submitted
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Message' }
+        '400':
+          description: Already applied or drive not open
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: Not eligible
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /api/student/export-applications:
+    post:
+      tags: [Student]
+      summary: Trigger async CSV export of application history
+      responses:
+        '202':
+          description: Export started
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  task_id: { type: string }
+                  message: { type: string }
+
+  /api/student/export-status/{task_id}:
+    get:
+      tags: [Student]
+      summary: Poll CSV export task status
+      parameters:
+        - name: task_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Task status
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, enum: [processing, completed] }
+                  file: { type: string }
+
+  /api/student/download/{filename}:
+    get:
+      tags: [Student]
+      summary: Download exported CSV file
+      parameters:
+        - name: filename
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: CSV file download
+          content:
+            text/csv:
+              schema:
+                type: string
+                format: binary

@@ -1,0 +1,20 @@
+# Core Flask
+Flask
+Flask-RESTful
+Flask-Cors
+python-dotenv
+
+Flask-JWT-Extended
+Werkzeug
+
+Flask-SQLAlchemy
+Flask-Migrate
+SQLAlchemy
+
+redis
+celery
+
+marshmallow
+marshmallow-sqlalchemy
+
+requests
